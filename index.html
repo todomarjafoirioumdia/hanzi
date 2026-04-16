@@ -1,0 +1,737 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Prática de Ideogramas</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <!-- Hanzi Writer para animação e prática de traços -->
+    <script src="https://cdn.jsdelivr.net/npm/hanzi-writer@3.5/dist/hanzi-writer.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;800&family=Noto+Sans+SC:wght@400;700&display=swap');
+        
+        :root {
+            --color-primary: #0284c7; 
+            --color-secondary: #0d9488; 
+            --glass-bg: rgba(255, 255, 255, 0.85); 
+            --panel-bg: rgba(255, 255, 255, 0.95); 
+        }
+
+        body {
+            font-family: 'Inter', sans-serif;
+            margin: 0; padding: 0;
+            background: linear-gradient(135deg, #e0f8ff, #cceeff);
+            background-image: 
+                radial-gradient(circle at 15% 20%, rgba(2, 132, 199, 0.15), transparent 40%),
+                radial-gradient(circle at 85% 80%, rgba(13, 148, 136, 0.15), transparent 40%);
+            color: #1e293b;
+            height: 100vh;
+            overflow: hidden;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .chinese-text { font-family: 'Noto Sans SC', sans-serif; }
+
+        /* Sidebar Custom Scrollbar */
+        .vocab-list::-webkit-scrollbar { width: 5px; }
+        .vocab-list::-webkit-scrollbar-track { background: transparent; }
+        .vocab-list::-webkit-scrollbar-thumb { background: rgba(2, 132, 199, 0.3); border-radius: 10px; }
+        .vocab-list::-webkit-scrollbar-thumb:hover { background: var(--color-primary); }
+
+        .vocab-item {
+            transition: all 0.2s ease-in-out;
+        }
+        .vocab-item:hover {
+            border-color: var(--color-primary);
+            transform: translateX(4px);
+            box-shadow: 0 4px 10px rgba(2, 132, 199, 0.1);
+        }
+        .vocab-item.active {
+            background: #e0f2fe;
+            border-color: var(--color-primary);
+            border-left: 4px solid var(--color-primary);
+        }
+
+        /* Quadro Escrita Responsivo */
+        #character-target {
+            width: 100%;
+            max-width: 300px;
+            aspect-ratio: 1 / 1;
+            background: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="300" height="300"><line x1="0" y1="0" x2="300" y2="300" stroke="%23e2e8f0" stroke-width="1" stroke-dasharray="5,5"/><line x1="300" y1="0" x2="0" y2="300" stroke="%23e2e8f0" stroke-width="1" stroke-dasharray="5,5"/><line x1="150" y1="0" x2="150" y2="300" stroke="%23cbd5e1" stroke-width="1" stroke-dasharray="5,5"/><line x1="0" y1="150" x2="300" y2="150" stroke="%23cbd5e1" stroke-width="1" stroke-dasharray="5,5"/><rect x="0" y="0" width="300" height="300" fill="none" stroke="%2394a3b8" stroke-width="2"/></svg>') no-repeat center center;
+            background-size: 100% 100%;
+            border-radius: 8px;
+            cursor: crosshair;
+            position: relative;
+        }
+        
+        #character-target svg {
+            position: absolute;
+            top: 0; left: 0;
+            width: 100% !important;
+            height: 100% !important;
+        }
+
+        /* Transições de Layout */
+        .sidebar-transition {
+            transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1), width 0.3s ease, opacity 0.2s ease, border 0.3s ease;
+        }
+
+        /* Correção para o Minimizar no Desktop */
+        @media (min-width: 768px) {
+            .desktop-closed {
+                width: 0 !important;
+                opacity: 0 !important;
+                border-right-width: 0 !important;
+                overflow: hidden !important;
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Container Principal Responsivo -->
+    <div class="flex flex-col md:flex-row w-full h-full md:w-[95vw] md:h-[95vh] md:max-w-[1400px] md:rounded-[24px] bg-white/85 backdrop-blur-xl md:border md:border-white/50 shadow-2xl overflow-hidden relative">
+
+        <!-- HEADER MOBILE -->
+        <div class="md:hidden flex items-center justify-between p-4 bg-white/95 border-b border-slate-200 z-20 shadow-sm shrink-0">
+            <h1 class="font-bold text-sky-800 flex items-center gap-2 text-lg">
+                <i data-lucide="pen-tool" class="w-5 h-5"></i> Hanzi Lab
+            </h1>
+            <button type="button" onclick="toggleMobileSidebar()" class="p-2 rounded-lg bg-sky-100 text-sky-700 hover:bg-sky-200 transition">
+                <i data-lucide="menu" class="w-6 h-6"></i>
+            </button>
+        </div>
+
+        <!-- OVERLAY ESCURO MOBILE -->
+        <div id="mobile-overlay" onclick="toggleMobileSidebar()" class="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-30 opacity-0 pointer-events-none transition-opacity duration-300 md:hidden"></div>
+
+        <!-- BARRA LATERAL (VOCABULÁRIO) -->
+        <aside id="sidebar" class="sidebar-transition absolute md:relative z-40 h-full w-[280px] sm:w-[320px] bg-white/95 md:bg-white/40 border-r border-black/5 flex flex-col shrink-0 transform -translate-x-full md:translate-x-0 md:w-[320px]">
+            
+            <button type="button" onclick="toggleMobileSidebar()" class="md:hidden absolute top-4 right-4 p-2 rounded-full text-slate-500 hover:bg-slate-100 transition">
+                <i data-lucide="x" class="w-5 h-5"></i>
+            </button>
+
+            <!-- Cabeçalho Sidebar -->
+            <div class="p-5 border-b border-black/5 bg-white/50 w-full min-w-[280px]">
+                <div class="hidden md:flex items-center justify-between mb-4">
+                    <h1 class="text-xl font-extrabold text-sky-800 uppercase flex items-center gap-2 whitespace-nowrap">
+                        <i data-lucide="pen-tool" class="w-5 h-5 shrink-0"></i> Hanzi Lab
+                    </h1>
+                    <button type="button" onclick="toggleDesktopSidebar()" class="p-1.5 rounded-lg hover:bg-white text-slate-500 transition shadow-sm border border-transparent hover:border-slate-200 shrink-0">
+                        <i data-lucide="panel-left-close" class="w-5 h-5"></i>
+                    </button>
+                </div>
+                <p class="text-xs text-slate-500 font-semibold mt-1 hidden md:block">Prática de Escrita</p>
+                
+                <div class="mt-2 md:mt-4 relative">
+                    <i data-lucide="search" class="w-4 h-4 absolute left-3 top-2.5 text-slate-400"></i>
+                    <input type="text" id="searchInput" placeholder="Buscar ideograma..." class="w-full bg-white border border-slate-200 rounded-lg py-2 pl-9 pr-3 text-sm focus:outline-none focus:border-sky-500 focus:ring-1 focus:ring-sky-500 transition shadow-inner">
+                </div>
+            </div>
+
+            <!-- Lista Rolável -->
+            <div class="vocab-list flex-1 overflow-y-auto p-3 w-full min-w-[280px]" id="vocabListContainer">
+                <!-- Preenchido via JS -->
+            </div>
+        </aside>
+
+        <!-- ÁREA PRINCIPAL -->
+        <main class="flex-1 flex flex-col bg-transparent overflow-y-auto relative">
+            
+            <button type="button" id="btn-reopen-desktop" onclick="toggleDesktopSidebar()" class="hidden absolute top-5 left-5 p-2.5 rounded-xl bg-white border border-slate-200 shadow-md text-sky-700 hover:bg-sky-50 z-10 transition">
+                <i data-lucide="panel-left-open" class="w-5 h-5"></i>
+            </button>
+
+            <div class="flex-1 p-4 md:p-8 flex flex-col max-w-4xl mx-auto w-full">
+                
+                <!-- Info do Ideograma Selecionado -->
+                <div class="bg-white/80 backdrop-blur-md border border-white/60 rounded-2xl p-5 md:p-8 shadow-[0_8px_30px_rgb(0,0,0,0.04)] mb-6 shrink-0 transition-all">
+                    <div class="flex flex-col sm:flex-row justify-between items-start gap-4">
+                        <div>
+                            <div class="flex items-end gap-3 md:gap-4 mb-2 flex-wrap">
+                                <h2 id="word-hanzi" class="text-4xl md:text-5xl chinese-text font-bold text-slate-800 leading-none">选择</h2>
+                                <button type="button" onclick="playAudioText('word-hanzi')" class="text-sky-600 hover:text-sky-800 p-1 rounded-full hover:bg-sky-100 transition" title="Ouvir palavra">
+                                    <i data-lucide="volume-2" class="w-6 h-6 md:w-8 md:h-8"></i>
+                                </button>
+                                <span id="word-pinyin" class="text-xl md:text-2xl text-teal-600 font-semibold mb-1 ml-2">xuǎnzé</span>
+                            </div>
+                            <p id="word-trans" class="text-base md:text-lg text-amber-600 font-bold uppercase tracking-wide">Selecione uma palavra</p>
+                        </div>
+                        <span id="word-category" class="px-3 py-1.5 bg-slate-100 text-slate-500 text-xs font-black rounded-full uppercase tracking-wider border border-slate-200 whitespace-nowrap">Categoria</span>
+                    </div>
+
+                    <div id="example-container" class="mt-5 p-4 bg-slate-50/80 rounded-xl border border-slate-200 hidden relative">
+                        <button type="button" onclick="playAudioText('example-ch')" class="absolute top-4 right-4 text-slate-400 hover:text-sky-600 p-1.5 rounded-full hover:bg-white shadow-sm border border-transparent hover:border-slate-200 transition" title="Ouvir exemplo">
+                            <i data-lucide="volume-2" class="w-5 h-5"></i>
+                        </button>
+                        <p class="text-xs font-bold text-sky-700 uppercase mb-2 flex items-center gap-1"><i data-lucide="message-square" class="w-3 h-3"></i> Exemplo em Contexto</p>
+                        <p id="example-ch" class="chinese-text text-lg md:text-xl text-slate-700 mb-1 leading-relaxed pr-8"></p>
+                        <p id="example-py" class="text-sm text-teal-600 mb-1 font-medium"></p>
+                        <p id="example-pt" class="text-sm text-slate-500 italic"></p>
+                    </div>
+                </div>
+
+                <!-- Área de Caligrafia -->
+                <div class="flex-1 flex flex-col items-center justify-center min-h-[400px]">
+                    <p class="text-slate-500 text-sm font-semibold mb-4 text-center px-4">Selecione o caractere para praticar os traços individualmente:</p>
+                    
+                    <div id="char-tabs" class="flex flex-wrap gap-2 md:gap-3 mb-6 justify-center">
+                        <!-- Abas geradas via JS -->
+                    </div>
+
+                    <div class="flex flex-col md:flex-row items-center justify-center gap-6 md:gap-10 w-full">
+                        <!-- O Quadro Mágico -->
+                        <div class="bg-white rounded-2xl p-4 md:p-6 shadow-[inset_0_0_0_1px_rgba(0,0,0,0.05),0_10px_25px_rgba(0,0,0,0.05)] flex flex-col items-center relative w-full max-w-[340px]">
+                            <div id="character-target"></div>
+                            <div id="feedback-msg" class="text-slate-400 min-h-[40px] text-sm md:text-base font-bold mt-4 text-center transition-colors flex items-center justify-center w-full">
+                                Clique em "Praticar" para desenhar.
+                            </div>
+                        </div>
+
+                        <!-- Controles -->
+                        <div class="grid grid-cols-2 md:flex md:flex-col gap-3 w-full md:w-auto max-w-[340px] md:max-w-none">
+                            <button type="button" onclick="animateCharacter()" class="px-4 py-3 bg-sky-600 text-white rounded-xl font-bold cursor-pointer flex items-center justify-center gap-2 hover:bg-sky-700 active:scale-95 transition shadow-sm">
+                                <i data-lucide="play-circle" class="w-4 h-4 md:w-5 md:h-5"></i> <span class="text-sm md:text-base">Animar</span>
+                            </button>
+                            <button type="button" onclick="startQuiz()" class="px-4 py-3 bg-teal-600 text-white rounded-xl font-bold cursor-pointer flex items-center justify-center gap-2 hover:bg-teal-700 active:scale-95 transition shadow-sm">
+                                <i data-lucide="edit-3" class="w-4 h-4 md:w-5 md:h-5"></i> <span class="text-sm md:text-base">Praticar</span>
+                            </button>
+                            <div class="col-span-2 hidden md:block h-px bg-slate-200 my-1"></div>
+                            <button type="button" onclick="showOutline()" class="px-4 py-3 bg-transparent border border-slate-300 text-slate-600 rounded-xl font-bold cursor-pointer flex items-center justify-center gap-2 hover:bg-slate-50 active:scale-95 transition">
+                                <i data-lucide="eye" class="w-4 h-4 md:w-5 md:h-5"></i> <span class="text-sm md:text-base">Guia On</span>
+                            </button>
+                            <button type="button" onclick="hideOutline()" class="px-4 py-3 bg-transparent border border-slate-300 text-slate-600 rounded-xl font-bold cursor-pointer flex items-center justify-center gap-2 hover:bg-slate-50 active:scale-95 transition">
+                                <i data-lucide="eye-off" class="w-4 h-4 md:w-5 md:h-5"></i> <span class="text-sm md:text-base">Guia Off</span>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <script>
+        // ==========================================
+        // BANCO DE DADOS GIGANTE - 100% COM EXEMPLOS
+        // ==========================================
+        const database = [
+            // --- SUBSTANTIVOS E NOMES PRÓPRIOS ---
+            { w: "法律", p: "fǎlǜ", t: "lei / direito", c: "Substantivos", ex_ch: "两个人在一起学习法律。", ex_py: "Liǎng ge rén zài yìqǐ xuéxí fǎlǜ.", ex_pt: "Duas pessoas estudando direito (leis) juntas." },
+            { w: "印象", p: "yìnxiàng", t: "impressão", c: "Substantivos", ex_ch: "你还记得对好朋友的第一印象吗？", ex_py: "Nǐ hái jìde duì hǎopéngyou de dì yī yìnxiàng ma?", ex_pt: "Você ainda se lembra da primeira impressão que teve do seu melhor amigo?" },
+            { w: "性格", p: "xìnggé", t: "caráter / personalidade", c: "Substantivos", ex_ch: "性格上互相吸引", ex_py: "Xìnggé shàng hùxiāng xīyǐn", ex_pt: "Atrair-se mutuamente na personalidade." },
+            { w: "俩", p: "liǎ", t: "dois ou ambos", c: "Substantivos", ex_ch: "那你们俩是怎么认识的？", ex_py: "Nà nǐmen liǎ shì zěnme rènshi de?", ex_pt: "Então, como vocês dois se conheceram?" },
+            { w: "孙月", p: "Sūn Yuè", t: "Sun Yue (Nome)", c: "Substantivos", ex_ch: "孙月是我的好朋友。", ex_py: "Sūn Yuè shì wǒ de hǎo péngyou.", ex_pt: "Sun Yue é minha boa amiga." },
+            { w: "王静", p: "Wáng Jìng", t: "Wang Jing (Nome)", c: "Substantivos", ex_ch: "王静在医院工作。", ex_py: "Wáng Jìng zài yīyuàn gōngzuò.", ex_pt: "Wang Jing trabalha no hospital." },
+            { w: "李进", p: "Lǐ Jìn", t: "Li Jin (Nome)", c: "Substantivos", ex_ch: "听说你男朋友李进跟你是一个学校的", ex_py: "Tīngshuō nǐ nánpéngyou Lǐ Jìn gēn nǐ shì yí ge xuéxiào de", ex_pt: "Ouvi dizer que seu namorado Li Jin é da mesma escola que você." },
+            { w: "张远", p: "Zhāng Yuǎn", t: "Zhang Yuan (Nome)", c: "Substantivos", ex_ch: "张远去上海出差了。", ex_py: "Zhāng Yuǎn qù Shànghǎi chūchāi le.", ex_pt: "Zhang Yuan foi para Xangai a negócios." },
+            { w: "高", p: "Gāo", t: "Gao (Sobrenome)", c: "Substantivos", ex_ch: "他姓高，叫高明。", ex_py: "Tā xìng Gāo, jiào Gāo Míng.", ex_pt: "O sobrenome dele é Gao, chama-se Gao Ming." },
+            { w: "李", p: "Lǐ", t: "Li (Sobrenome)", c: "Substantivos", ex_ch: "李老师教我们汉语。", ex_py: "Lǐ lǎoshī jiāo wǒmen hànyǔ.", ex_pt: "O professor Li nos ensina chinês." },
+            { w: "小夏", p: "Xiǎo Xià", t: "Xiao Xia (Nome)", c: "Substantivos", ex_ch: "小夏喜欢唱歌。", ex_py: "Xiǎo Xià xǐhuan chànggē.", ex_pt: "Xiao Xia gosta de cantar." },
+            { w: "马克", p: "Mǎkè", t: "Mark (Nome)", c: "Substantivos", ex_ch: "马克是美国人。", ex_py: "Mǎkè shì Měiguórén.", ex_pt: "Mark é americano." },
+            { w: "小李", p: "Xiǎo Lǐ", t: "Xiao Li (Nome)", c: "Substantivos", ex_ch: "小李，你去哪儿？", ex_py: "Xiǎo Lǐ, nǐ qù nǎr?", ex_pt: "Xiao Li, para onde você vai?" },
+            { w: "小林", p: "Xiǎo Lín", t: "Xiao Lin (Nome)", c: "Substantivos", ex_ch: "小林买了一个新手机。", ex_py: "Xiǎo Lín mǎi le yí ge xīn shǒujī.", ex_pt: "Xiao Lin comprou um celular novo." },
+            { w: "牛郎", p: "Niúláng", t: "O Vaqueiro (Personagem)", c: "Substantivos", ex_ch: "牛郎织女的故事很有名。", ex_py: "Niúláng zhīnǚ de gùshi hěn yǒumíng.", ex_pt: "A história do Vaqueiro e da Tecelã é muito famosa." },
+            { w: "织女", p: "Zhīnǚ", t: "A Tecelã (Personagem)", c: "Substantivos", ex_ch: "织女在天上。", ex_py: "Zhīnǚ zài tiānshàng.", ex_pt: "A tecelã está no céu." },
+            { w: "班", p: "bān", t: "turma ou classe", c: "Substantivos", ex_ch: "如果两个人在同一个班学习法律...", ex_py: "Rúguǒ liǎng ge rén zài tóng yí ge bān xuéxí fǎlǜ...", ex_pt: "Se duas pessoas estudassem Direito na mesma turma..." },
+            { w: "新闻", p: "xīnwén", t: "notícias / jornalismo", c: "Substantivos", ex_ch: "我每天早上看新闻。", ex_py: "Wǒ měitiān zǎoshang kàn xīnwén.", ex_pt: "Eu vejo as notícias toda manhã." },
+            { w: "足球", p: "zúqiú", t: "futebol", c: "Substantivos", ex_ch: "他不仅足球踢得好，性格也不错", ex_py: "Tā bùjǐn zúqiú tī de hǎo, xìnggé yě búcuò", ex_pt: "Ele não apenas joga futebol bem, como também tem uma boa personalidade." },
+            { w: "比赛", p: "bǐsài", t: "competição / jogo", c: "Substantivos", ex_ch: "如果你的女朋友不喜欢足球，你还会带她去看比赛吗？", ex_py: "Rúguǒ nǐ de nǚpéngyou bù xǐhuan zúqiú, nǐ hái huì dài tā qù kàn bǐsài ma?", ex_pt: "Se sua namorada não gostasse de futebol, você ainda a levaria para ver um jogo?" },
+            { w: "球", p: "qiú", t: "bola ou gol", c: "Substantivos", ex_ch: "他喜欢打球。", ex_py: "Tā xǐhuan dǎqiú.", ex_pt: "Ele gosta de jogar bola." },
+            { w: "时间", p: "shíjiān", t: "tempo / horário", c: "Substantivos", ex_ch: "虽然我们认识的时间不长", ex_py: "Suīrán wǒmen rènshi de shíjiān bù cháng", ex_pt: "Embora o tempo que nos conhecemos não seja longo." },
+            { w: "兴趣", p: "xìngqù", t: "interesse", c: "Substantivos", ex_ch: "我对历史有很大的兴趣。", ex_py: "Wǒ duì lìshǐ yǒu hěn dà de xìngqù.", ex_pt: "Eu tenho muito interesse por história." },
+            { w: "爱好", p: "àihào", t: "hobby / passatempo", c: "Substantivos", ex_ch: "最好能有共同的兴趣和爱好", ex_py: "Zuìhǎo néng yǒu gòngtóng de xìngqù hé àihào", ex_pt: "O ideal é ter interesses e hobbies em comum." },
+            { w: "生活", p: "shēnghuó", t: "vida", c: "Substantivos", ex_ch: "生活一直挺幸福的", ex_py: "Shēnghuó yìzhí tǐng xìngfú de", ex_pt: "A vida tem sido muito feliz o tempo todo." },
+            { w: "妻子", p: "qīzi", t: "esposa", c: "Substantivos", ex_ch: "他的妻子是一名医生。", ex_py: "Tā de qīzi shì yì míng yīshēng.", ex_pt: "A esposa dele é médica." },
+            { w: "丈夫", p: "zhàngfu", t: "marido", c: "Substantivos", ex_ch: "她丈夫在国外工作。", ex_py: "Tā zhàngfu zài guówài gōngzuò.", ex_pt: "O marido dela trabalha no exterior." },
+            { w: "新鲜感", p: "xīnxiāngǎn", t: "sensação de novidade", c: "Substantivos", ex_ch: "这种新鲜感很快就消失了。", ex_py: "Zhè zhǒng xīnxiāngǎn hěn kuài jiù xiāoshī le.", ex_pt: "Essa sensação de novidade desapareceu rapidamente." },
+            { w: "缺点", p: "quēdiǎn", t: "defeito / ponto fraco", c: "Substantivos", ex_ch: "接受了他的缺点", ex_py: "Jiēshòule tā de quēdiǎn", ex_pt: "Aceitou os defeitos dele." },
+            { w: "爱情", p: "àiqíng", t: "amor", c: "Substantivos", ex_ch: "很多女孩子羡慕浪漫的爱情", ex_py: "Hěnduō nǚháizi xiànmù làngmàn de àiqíng", ex_pt: "Muitas garotas invejam o amor romântico." },
+            { w: "星星", p: "xīngxing", t: "estrela", c: "Substantivos", ex_ch: "晚上的星星很漂亮。", ex_py: "Wǎnshang de xīngxing hěn piàoliang.", ex_pt: "As estrelas à noite são muito bonitas." },
+            { w: "月亮", p: "yuèliang", t: "lua", c: "Substantivos", ex_ch: "今天的月亮很圆。", ex_py: "Jīntiān de yuèliang hěn yuán.", ex_pt: "A lua hoje está muito redonda." },
+            { w: "太阳", p: "tàiyáng", t: "sol", c: "Substantivos", ex_ch: "太阳出来了。", ex_py: "Tàiyáng chūlái le.", ex_pt: "O sol saiu." },
+            { w: "灯", p: "dēng", t: "lâmpada / luz", c: "Substantivos", ex_ch: "请把灯打开。", ex_py: "Qǐng bǎ dēng dǎkāi.", ex_pt: "Por favor, acenda a luz." },
+            { w: "原因", p: "yuányīn", t: "motivo / razão", c: "Substantivos", ex_ch: "这是什么原因？", ex_py: "Zhè shì shénme yuányīn?", ex_pt: "Qual é o motivo disso?" },
+            { w: "脾气", p: "píqi", t: "temperamento / gênio", c: "Substantivos", ex_ch: "他的脾气不太好。", ex_py: "Tā de píqi bú tài hǎo.", ex_pt: "O temperamento dele não é muito bom." },
+            { w: "身高", p: "shēngāo", t: "altura", c: "Substantivos", ex_ch: "他的身高是一米八。", ex_py: "Tā de shēngāo shì yī mǐ bā.", ex_pt: "A altura dele é 1,80m." },
+            { w: "体重", p: "tǐzhòng", t: "peso", c: "Substantivos", ex_ch: "你要注意你的体重。", ex_py: "Nǐ yào zhùyì nǐ de tǐzhòng.", ex_pt: "Você precisa prestar atenção ao seu peso." },
+            { w: "头发", p: "tóufa", t: "cabelo", c: "Substantivos", ex_ch: "她的头发很长。", ex_py: "Tā de tóufa hěn cháng.", ex_pt: "O cabelo dela é muito comprido." },
+            { w: "眼睛", p: "yǎnjing", t: "olhos", c: "Substantivos", ex_ch: "她的眼睛很大。", ex_py: "Tā de yǎnjing hěn dà.", ex_pt: "Os olhos dela são grandes." },
+            { w: "单眼皮", p: "dānyǎnpí", t: "pálpebra única", c: "Substantivos", ex_ch: "我是单眼皮。", ex_py: "Wǒ shì dānyǎnpí.", ex_pt: "Eu tenho pálpebras únicas." },
+            { w: "双眼皮", p: "shuāngyǎnpí", t: "pálpebra dupla", c: "Substantivos", ex_ch: "她有漂亮的双眼皮。", ex_py: "Tā yǒu piàoliang de shuāngyǎnpí.", ex_pt: "Ela tem pálpebras duplas bonitas." },
+            { w: "西雅图未眠夜", p: "Xīyǎtú Wèi Mián Yè", t: "Sintonia de Amor (Filme)", c: "Substantivos", ex_ch: "你看过《西雅图未眠夜》吗？", ex_py: "Nǐ kàn guò 'Xīyǎtú Wèi Mián Yè' ma?", ex_pt: "Você já viu 'Sintonia de Amor'?" },
+            { w: "诺丁山", p: "Nuòdīngshān", t: "Um Lugar Chamado Notting Hill (Filme)", c: "Substantivos", ex_ch: "我很喜欢《诺丁山》。", ex_py: "Wǒ hěn xǐhuan 'Nuòdīngshān'.", ex_pt: "Eu gosto muito de 'Um Lugar Chamado Notting Hill'." },
+            { w: "当男人爱上女人", p: "Dāng Nánrén Àishang Nǚrén", t: "Quando um Homem Ama uma Mulher (Filme)", c: "Substantivos", ex_ch: "《当男人爱上女人》是一部老电影。", ex_py: "'Dāng Nánrén Àishang Nǚrén' shì yí bù lǎo diànyǐng.", ex_pt: "'Quando um Homem Ama uma Mulher' é um filme antigo." },
+            { w: "罗马假日", p: "Luómǎ Jiàrì", t: "A Princesa e o Plebeu (Filme)", c: "Substantivos", ex_ch: "《罗马假日》非常经典。", ex_py: "'Luómǎ Jiàrì' fēicháng jīngdiǎn.", ex_pt: "'A Princesa e o Plebeu' é muito clássico." },
+            { w: "罗密欧与朱丽叶", p: "Luómiòǔ yǔ Zhūlìyè", t: "Romeu e Julieta (Filme)", c: "Substantivos", ex_ch: "这是一个关于罗密欧与朱丽叶的故事。", ex_py: "Zhè shì yí ge guānyú Luómiòǔ yǔ Zhūlìyè de gùshi.", ex_pt: "Esta é uma história sobre Romeu e Julieta." },
+            { w: "泰坦尼克号", p: "Tàitǎnníkè Hào", t: "Titanic (Filme)", c: "Substantivos", ex_ch: "《泰坦尼克号》很感人。", ex_py: "'Tàitǎnníkè Hào' hěn gǎnrén.", ex_pt: "'Titanic' é muito emocionante." },
+            { w: "七夕节", p: "Qīxī Jié", t: "Festival Qixi", c: "Substantivos", ex_ch: "七夕节是中国的情人节。", ex_py: "Qīxī Jié shì Zhōngguó de qíngrénjié.", ex_pt: "O Festival Qixi é o Dia dos Namorados na China." },
+            { w: "乞巧节", p: "Qǐqiǎo Jié", t: "Festival para pedir habilidades", c: "Substantivos", ex_ch: "乞巧节也是七夕节的另一个名字。", ex_py: "Qǐqiǎo Jié yě shì Qīxī Jié de lìng yí ge míngzi.", ex_pt: "O Festival Qiqiao é também outro nome para o Festival Qixi." },
+            { w: "少女节", p: "Shàonǚ Jié", t: "Festival das Moças", c: "Substantivos", ex_ch: "日本有少女节。", ex_py: "Rìběn yǒu Shàonǚ Jié.", ex_pt: "O Japão tem o Festival das Moças." },
+            { w: "女儿节", p: "Nǚ'ér Jié", t: "Festival das Filhas", c: "Substantivos", ex_ch: "3月3日是女儿节。", ex_py: "Sān yuè sān rì shì Nǚ'ér Jié.", ex_pt: "O dia 3 de março é o Festival das Filhas." },
+            { w: "农历", p: "nónglì", t: "calendário lunar", c: "Substantivos", ex_ch: "春节是农历一月一日。", ex_py: "Chūnjié shì nónglì yī yuè yī rì.", ex_pt: "O Festival da Primavera é em 1º de janeiro do calendário lunar." },
+            { w: "米", p: "mǐ", t: "metro", c: "Substantivos", ex_ch: "这张桌子长两米。", ex_py: "Zhè zhāng zhuōzi cháng liǎng mǐ.", ex_pt: "Esta mesa tem dois metros de comprimento." },
+            { w: "厘米", p: "límǐ", t: "centímetro", c: "Substantivos", ex_ch: "这本书厚五厘米。", ex_py: "Zhè běn shū hòu wǔ límǐ.", ex_pt: "Este livro tem cinco centímetros de espessura." },
+            { w: "百", p: "bǎi", t: "cem", c: "Substantivos", ex_ch: "这件衣服一百块钱。", ex_py: "Zhè jiàn yīfu yìbǎi kuài qián.", ex_pt: "Esta roupa custa cem yuans." },
+            { w: "公斤", p: "gōngjīn", t: "quilo", c: "Substantivos", ex_ch: "我买了两公斤苹果。", ex_py: "Wǒ mǎi le liǎng gōngjīn píngguǒ.", ex_pt: "Comprei dois quilos de maçãs." },
+            { w: "音乐", p: "yīnyuè", t: "música", c: "Substantivos", ex_ch: "我很喜欢听音乐。", ex_py: "Wǒ hěn xǐhuan tīng yīnyuè.", ex_pt: "Eu gosto muito de ouvir música." },
+            { w: "理想", p: "lǐxiǎng", t: "ideal", c: "Substantivos", ex_ch: "我的理想是当一名老师。", ex_py: "Wǒ de lǐxiǎng shì dāng yì míng lǎoshī.", ex_pt: "Meu ideal é me tornar um professor." },
+            { w: "故事", p: "gùshi", t: "história", c: "Substantivos", ex_ch: "奶奶给我讲了一个故事。", ex_py: "Nǎinai gěi wǒ jiǎng le yí ge gùshi.", ex_pt: "A vovó me contou uma história." },
+            { w: "歌唱", p: "gēchàng", t: "canto/canção", c: "Substantivos", ex_ch: "他的歌唱得很好。", ex_py: "Tā de gēchàng de hěn hǎo.", ex_pt: "O canto dele é muito bom." },
+            { w: "专业", p: "zhuānyè", t: "curso (faculdade/universidade)", c: "Substantivos", ex_ch: "你在大学学什么专业？", ex_py: "Nǐ zài dàxué xué shénme zhuānyè?", ex_pt: "Que curso você estuda na universidade?" },
+            { w: "中国", p: "Zhōngguó", t: "China", c: "Substantivos", ex_ch: "中国是一个很大的国家。", ex_py: "Zhōngguó shì yí ge hěn dà de guójiā.", ex_pt: "A China é um país muito grande." },
+            { w: "图书馆", p: "túshūguǎn", t: "biblioteca", c: "Substantivos", ex_ch: "我们是在图书馆认识的", ex_py: "Wǒmen shì zài túshūguǎn rènshi de", ex_pt: "Nós nos conhecemos na biblioteca." },
+            { w: "书", p: "shū", t: "livro", c: "Substantivos", ex_ch: "我借了两本书。", ex_py: "Wǒ jiè le liǎng běn shū.", ex_pt: "Eu peguei dois livros emprestados." },
+            { w: "短信", p: "duǎnxìn", t: "mensagem de texto / SMS", c: "Substantivos", ex_ch: "我刚才给你发了短信。", ex_py: "Wǒ gāngcái gěi nǐ fā le duǎnxìn.", ex_pt: "Eu acabei de te mandar um SMS." },
+            { w: "同学", p: "tóngxué", t: "colega de classe", c: "Substantivos", ex_ch: "他是我的大学同学。", ex_py: "Tā shì wǒ de dàxué tóngxué.", ex_pt: "Ele é meu colega da universidade." },
+            { w: "国外", p: "guówài", t: "exterior / fora do país", c: "Substantivos", ex_ch: "他打算去国外学习。", ex_py: "Tā dǎsuàn qù guówài xuéxí.", ex_pt: "Ele planeja ir estudar no exterior." },
+            { w: "地铁站", p: "dìtiězhàn", t: "estação de metrô", c: "Substantivos", ex_ch: "地铁站在学校旁边。", ex_py: "Dìtiězhàn zài xuéxiào pángbiān.", ex_pt: "A estação de metrô fica ao lado da escola." },
+            { w: "上海", p: "Shànghǎi", t: "Xangai", c: "Substantivos", ex_ch: "上海非常繁华。", ex_py: "Shànghǎi fēicháng fánhuá.", ex_pt: "Xangai é muito próspera." },
+            { w: "学校", p: "xuéxiào", t: "escola", c: "Substantivos", ex_ch: "我们的学校很大。", ex_py: "Wǒmen de xuéxiào hěn dà.", ex_pt: "Nossa escola é muito grande." },
+            { w: "门口", p: "ménkǒu", t: "entrada / portão", c: "Substantivos", ex_ch: "我在学校门口等你。", ex_py: "Wǒ zài xuéxiào ménkǒu děng nǐ.", ex_pt: "Eu te espero no portão da escola." },
+            { w: "饭店", p: "fàndiàn", t: "restaurante", c: "Substantivos", ex_ch: "这家饭店的菜很好吃。", ex_py: "Zhè jiā fàndiàn de cài hěn hǎochī.", ex_pt: "A comida deste restaurante é muito gostosa." },
+            { w: "照片", p: "zhàopiàn", t: "foto", c: "Substantivos", ex_ch: "给我看你的照片。", ex_py: "Gěi wǒ kàn nǐ de zhàopiàn.", ex_pt: "Me mostre sua foto." },
+            { w: "大学", p: "dàxué", t: "universidade", c: "Substantivos", ex_ch: "他在北京大学学习。", ex_py: "Tā zài Běijīng Dàxué xuéxí.", ex_pt: "Ele estuda na Universidade de Pequim." },
+            { w: "日子", p: "rìzi", t: "dias / tempo", c: "Substantivos", ex_ch: "想起过去那段快乐的日子", ex_py: "Xiǎngqǐ guòqù nà duàn kuàilè de rìzi", ex_pt: "Lembrar daqueles dias felizes do passado." },
+            { w: "校园", p: "xiàoyuán", t: "campus", c: "Substantivos", ex_ch: "大学校园很美。", ex_py: "Dàxué xiàoyuán hěn měi.", ex_pt: "O campus da universidade é bonito." },
+            { w: "话", p: "huà", t: "fala / palavras", c: "Substantivos", ex_ch: "在一起有说不完的话", ex_py: "Zài yìqǐ yǒu shuō bù wán de huà", ex_pt: "Temos conversas intermináveis quando estamos juntos." },
+            { w: "南方", p: "nánfāng", t: "sul", c: "Substantivos", ex_ch: "南方的冬天不太冷。", ex_py: "Nánfāng de dōngtiān bú tài lěng.", ex_pt: "O inverno no sul não é muito frio." },
+            { w: "电话", p: "diànhuà", t: "telefone", c: "Substantivos", ex_ch: "我给你打电话。", ex_py: "Wǒ gěi nǐ dǎ diànhuà.", ex_pt: "Eu te ligo." },
+            { w: "友谊", p: "yǒuyì", t: "amizade", c: "Substantivos", ex_ch: "我们的友谊很深厚。", ex_py: "Wǒmen de yǒuyì hěn shēnhòu.", ex_pt: "Nossa amizade é muito profunda." },
+            { w: "西瓜", p: "xīguā", t: "melancia", c: "Substantivos", ex_ch: "夏天吃西瓜很舒服。", ex_py: "Xiàtiān chī xīguā hěn shūfu.", ex_pt: "Comer melancia no verão é muito reconfortante." },
+            { w: "词典", p: "cídiǎn", t: "dicionário", c: "Substantivos", ex_ch: "我买了一本汉语词典。", ex_py: "Wǒ mǎi le yì běn Hànyǔ cídiǎn.", ex_pt: "Comprei um dicionário de chinês." },
+            { w: "女儿", p: "nǚ'ér", t: "filha", c: "Substantivos", ex_ch: "他的女儿五岁了。", ex_py: "Tā de nǚ'ér wǔ suì le.", ex_pt: "A filha dele tem cinco anos." },
+            { w: "哥哥", p: "gēge", t: "irmão mais velho", c: "Substantivos", ex_ch: "我哥哥在北京工作。", ex_py: "Wǒ gēge zài Běijīng gōngzuò.", ex_pt: "Meu irmão mais velho trabalha em Pequim." },
+            { w: "礼物", p: "lǐwù", t: "presente", c: "Substantivos", ex_ch: "这是我送给你的礼物。", ex_py: "Zhè shì wǒ sòng gěi nǐ de lǐwù.", ex_pt: "Este é o presente que te dou." },
+            { w: "男朋友", p: "nánpéngyou", t: "namorado", c: "Substantivos", ex_ch: "她的男朋友很帅。", ex_py: "Tā de nánpéngyou hěn shuài.", ex_pt: "O namorado dela é muito bonito." },
+            { w: "叔叔", p: "shūshu", t: "tio", c: "Substantivos", ex_ch: "我叔叔明天来我家。", ex_py: "Wǒ shūshu míngtiān lái wǒ jiā.", ex_pt: "Meu tio vem à minha casa amanhã." },
+            { w: "一生", p: "yìshēng", t: "uma vida inteira", c: "Substantivos", ex_ch: "他一生都在工作。", ex_py: "Tā yìshēng dōu zài gōngzuò.", ex_pt: "Ele trabalhou a vida inteira." },
+            { w: "镜子", p: "jìngzi", t: "espelho", c: "Substantivos", ex_ch: "她在照镜子。", ex_py: "Tā zài zhào jìngzi.", ex_pt: "Ela está se olhando no espelho." },
+            { w: "困难", p: "kùnnan", t: "dificuldade", c: "Substantivos", ex_ch: "遇到困难不要怕。", ex_py: "Yùdào kùnnan bú yào pà.", ex_pt: "Não tenha medo ao encontrar dificuldades." },
+            { w: "经理", p: "jīnglǐ", t: "gerente", c: "Substantivos", ex_ch: "他是我们公司的经理。", ex_py: "Tā shì wǒmen gōngsī de jīnglǐ.", ex_pt: "Ele é o gerente da nossa empresa." },
+            { w: "医院", p: "yīyuàn", t: "hospital", c: "Substantivos", ex_ch: "生病了要去医院。", ex_py: "Shēngbìng le yào qù yīyuàn.", ex_pt: "Se ficar doente, tem que ir ao hospital." },
+            { w: "舞会", p: "wǔhuì", t: "baile / festa de dança", c: "Substantivos", ex_ch: "今天晚上有舞会。", ex_py: "Jīntiān wǎnshang yǒu wǔhuì.", ex_pt: "Hoje à noite tem baile." },
+            { w: "父母", p: "fùmǔ", t: "pais", c: "Substantivos", ex_ch: "我很爱我的父母。", ex_py: "Wǒ hěn ài wǒ de fùmǔ.", ex_pt: "Eu amo muito meus pais." },
+            { w: "学问", p: "xuéwèn", t: "conhecimento / saber", c: "Substantivos", ex_ch: "他是一个很有学问的人。", ex_py: "Tā shì yí ge hěn yǒu xuéwèn de rén.", ex_pt: "Ele é uma pessoa de muito conhecimento." },
+            { w: "立场", p: "lìchǎng", t: "ponto de vista / posição", c: "Substantivos", ex_ch: "请说明你的立场。", ex_py: "Qǐng shuōmíng nǐ de lìchǎng.", ex_pt: "Por favor, explique a sua posição." },
+            { w: "聚会", p: "jùhuì", t: "reunião / encontro social", c: "Substantivos", ex_ch: "周末我们有个聚会。", ex_py: "Zhōumò wǒmen yǒu ge jùhuì.", ex_pt: "Temos um encontro neste fim de semana." },
+            { w: "购物", p: "gòuwù", t: "compras", c: "Substantivos", ex_ch: "网上购物很方便。", ex_py: "Wǎngshàng gòuwù hěn fāngbiàn.", ex_pt: "Fazer compras online é muito conveniente." },
+            { w: "运动", p: "yùndòng", t: "esporte / exercício", c: "Substantivos", ex_ch: "每天运动对身体好。", ex_py: "Měitiān yùndòng duì shēntǐ hǎo.", ex_pt: "Fazer exercícios todo dia faz bem à saúde." },
+            { w: "聊天儿", p: "liáo tiānr", t: "bate-papo / conversa", c: "Substantivos", ex_ch: "他们正在聊天儿。", ex_py: "Tāmen zhèngzài liáo tiānr.", ex_pt: "Eles estão batendo papo agora." },
+            { w: "旅行", p: "lǚxíng", t: "viagem", c: "Substantivos", ex_ch: "去中国旅行是我的梦想。", ex_py: "Qù Zhōngguó lǚxíng shì wǒ de mèngxiǎng.", ex_pt: "Viajar para a China é meu sonho." },
+            { w: "名字", p: "míngzi", t: "nome", c: "Substantivos", ex_ch: "请问你叫什么名字？", ex_py: "Qǐngwèn nǐ jiào shénme míngzi?", ex_pt: "Com licença, como você se chama?" },
+            { w: "地方", p: "dìfang", t: "lugar / local", c: "Substantivos", ex_ch: "这是一个好地方。", ex_py: "Zhè shì yí ge hǎo dìfang.", ex_pt: "Este é um bom lugar." },
+            { w: "事情", p: "shìqing", t: "coisa / assunto", c: "Substantivos", ex_ch: "这件事情很重要。", ex_py: "Zhè jiàn shìqing hěn zhòngyào.", ex_pt: "Este assunto é muito importante." },
+            { w: "习惯", p: "xíguàn", t: "hábito / costume", c: "Substantivos", ex_ch: "早起是个好习惯。", ex_py: "Zǎoqǐ shì ge hǎo xíguàn.", ex_pt: "Acordar cedo é um bom hábito." },
+            { w: "关系", p: "guānxi", t: "relação / relacionamento", c: "Substantivos", ex_ch: "没关系，休息一下就好了", ex_py: "Méi guānxi, xiūxi yíxià jiù hǎo le", ex_pt: "Não tem problema, vai melhorar se descansar um pouco." },
+
+            // --- ADJETIVOS ---
+            { w: "深", p: "shēn", t: "profundo", c: "Adjetivos", ex_ch: "我对他印象很深", ex_py: "Wǒ duì tā yìnxiàng hěn shēn", ex_pt: "Tive uma impressão profunda dele." },
+            { w: "共同", p: "gòngtóng", t: "comum / compartilhado", c: "Adjetivos", ex_ch: "共同努力完成工作", ex_py: "Gòngtóng nǔlì wánchéng gōngzuò", ex_pt: "Esforço conjunto para completar o trabalho." },
+            { w: "幸福", p: "xìngfú", t: "feliz (plenitude)", c: "Adjetivos", ex_ch: "简单就是最大的幸福", ex_py: "Jiǎndān jiùshì zuìdà de xìngfú", ex_pt: "A simplicidade é a maior felicidade." },
+            { w: "浪漫", p: "làngmàn", t: "romântico", c: "Adjetivos", ex_ch: "只靠浪漫是不够的", ex_py: "Zhǐ kào làngmàn shì bú gòu de", ex_pt: "Contar apenas com o romance não é suficiente." },
+            { w: "新鲜", p: "xīnxiān", t: "novo / fresco", c: "Adjetivos", ex_ch: "今天的水果很新鲜。", ex_py: "Jīntiān de shuǐguǒ hěn xīnxiān.", ex_pt: "As frutas de hoje estão muito frescas." },
+            { w: "幽默", p: "yōumò", t: "bem-humorado", c: "Adjetivos", ex_ch: "他是一个非常幽默的人。", ex_py: "Tā shì yí ge fēicháng yōumò de rén.", ex_pt: "Ele é uma pessoa muito bem-humorada." },
+            { w: "普通", p: "pǔtōng", t: "comum / ordinário", c: "Adjetivos", ex_ch: "这只是一件普通的事情。", ex_py: "Zhè zhǐ shì yí jiàn pǔtōng de shìqing.", ex_pt: "Esta é apenas uma coisa comum." },
+            { w: "亮", p: "liàng", t: "brilhante / aceso", c: "Adjetivos", ex_ch: "房间里的灯很亮。", ex_py: "Fángjiān lǐ de dēng hěn liàng.", ex_pt: "A luz no quarto está muito brilhante." },
+            { w: "长发", p: "chángfà", t: "cabelo comprido", c: "Adjetivos", ex_ch: "她有一头长发。", ex_py: "Tā yǒu yì tóu chángfà.", ex_pt: "Ela tem cabelo comprido." },
+            { w: "短发", p: "duǎnfà", t: "cabelo curto", c: "Adjetivos", ex_ch: "我觉得短发适合你。", ex_py: "Wǒ juéde duǎnfà shìhé nǐ.", ex_pt: "Eu acho que cabelo curto combina com você." },
+            { w: "直发", p: "zhífà", t: "cabelo liso", c: "Adjetivos", ex_ch: "她的直发很漂亮。", ex_py: "Tā de zhífà hěn piàoliang.", ex_pt: "O cabelo liso dela é muito bonito." },
+            { w: "卷发", p: "juǎnfà", t: "cabelo cacheado", c: "Adjetivos", ex_ch: "她明天想去做卷发。", ex_py: "Tā míngtiān xiǎng qù zuò juǎnfà.", ex_pt: "Ela quer fazer cabelo cacheado amanhã." },
+            { w: "大", p: "dà", t: "grande", c: "Adjetivos", ex_ch: "这个苹果很大。", ex_py: "Zhège píngguǒ hěn dà.", ex_pt: "Esta maçã é muito grande." },
+            { w: "小", p: "xiǎo", t: "pequeno", c: "Adjetivos", ex_ch: "这双鞋太小了。", ex_py: "Zhè shuāng xié tài xiǎo le.", ex_pt: "Este par de sapatos é pequeno demais." },
+            { w: "可爱", p: "kě'ài", t: "fofo / adorável", c: "Adjetivos", ex_ch: "这只小猫真可爱！", ex_py: "Zhè zhī xiǎo māo zhēn kě'ài!", ex_pt: "Este gatinho é tão adorável!" },
+            { w: "安静", p: "ānjìng", t: "quieto / calmo", c: "Adjetivos", ex_ch: "图书馆里很安静。", ex_py: "Túshūguǎn lǐ hěn ānjìng.", ex_pt: "Está muito quieto na biblioteca." },
+            { w: "认真", p: "rènzhēn", t: "sério / dedicado", c: "Adjetivos", ex_ch: "她学习非常认真。", ex_py: "Tā xuéxí fēicháng rènzhēn.", ex_pt: "Ela estuda com muita dedicação." },
+            { w: "长", p: "cháng", t: "longo", c: "Adjetivos", ex_ch: "这条路很长。", ex_py: "Zhè tiáo lù hěn cháng.", ex_pt: "Esta rua é muito longa." },
+            { w: "短", p: "duǎn", t: "curto", c: "Adjetivos", ex_ch: "时间太短了。", ex_py: "Shíjiān tài duǎn le.", ex_pt: "O tempo foi curto demais." },
+            { w: "双", p: "shuāng", t: "par / duplo", c: "Adjetivos", ex_ch: "我买了一双新鞋。", ex_py: "Wǒ mǎi le yì shuāng xīn xié.", ex_pt: "Eu comprei um par de sapatos novos." },
+            { w: "简单", p: "jiǎndān", t: "simples / simplicidade", c: "Adjetivos", ex_ch: "简单就是最大的幸福", ex_py: "Jiǎndān jiùshì zuìdà de xìngfú", ex_pt: "A simplicidade é a maior felicidade." },
+            { w: "最大", p: "zuìdà", t: "maior", c: "Adjetivos", ex_ch: "这是最大的问题。", ex_py: "Zhè shì zuìdà de wèntí.", ex_pt: "Este é o maior problema." },
+            { w: "真正", p: "zhēnzhèng", t: "verdadeiro / real", c: "Adjetivos", ex_ch: "真正的朋友会站出来", ex_py: "Zhēnzhèng de péngyou huì zhàn chūlái", ex_pt: "Um amigo verdadeiro vai se manifestar/ajudar." },
+            { w: "忙", p: "máng", t: "ocupado", c: "Adjetivos", ex_ch: "我最近非常忙。", ex_py: "Wǒ zuìjìn fēicháng máng.", ex_pt: "Eu estou extremamente ocupado ultimamente." },
+            { w: "讨厌", p: "tǎoyàn", t: "detestável / chato", c: "Adjetivos", ex_ch: "这种天气真让人讨厌。", ex_py: "Zhè zhǒng tiānqì zhēn ràng rén tǎoyàn.", ex_pt: "Esse tipo de clima é realmente detestável." },
+            { w: "瘦", p: "shòu", t: "magro", c: "Adjetivos", ex_ch: "他比以前瘦了。", ex_py: "Tā bǐ yǐqián shòu le.", ex_pt: "Ele está mais magro que antes." },
+            { w: "方便", p: "fāngbiàn", t: "conveniente", c: "Adjetivos", ex_ch: "坐地铁很方便。", ex_py: "Zuò dìtiě hěn fāngbiàn.", ex_pt: "Pegar metrô é muito conveniente." },
+            { w: "年轻", p: "niánqīng", t: "jovem", c: "Adjetivos", ex_ch: "我们还很年轻。", ex_py: "Wǒmen hái hěn niánqīng.", ex_pt: "Nós ainda somos muito jovens." },
+            { w: "快乐", p: "kuàilè", t: "alegre / feliz", c: "Adjetivos", ex_ch: "祝你生日快乐！", ex_py: "Zhù nǐ shēngrì kuàilè!", ex_pt: "Feliz aniversário a você!" },
+            { w: "无聊", p: "wúliáo", t: "entediante / chato", c: "Adjetivos", ex_ch: "这部电影有点儿无聊。", ex_py: "Zhè bù diànyǐng yǒudiǎnr wúliáo.", ex_pt: "Este filme é um pouco entediante." },
+            { w: "难过", p: "nánguò", t: "triste / angustiado", c: "Adjetivos", ex_ch: "听到这个消息，他很难过。", ex_py: "Tīngdào zhège xiāoxi, tā hěn nánguò.", ex_pt: "Ao ouvir essa notícia, ele ficou muito triste." },
+            { w: "清楚", p: "qīngchu", t: "claro / nítido", c: "Adjetivos", ex_ch: "他说得不清楚。", ex_py: "Tā shuō de bù qīngchu.", ex_pt: "Ele não falou com clareza." },
+
+            // --- VERBOS ---
+            { w: "熟悉", p: "shúxi", t: "estar familiarizado com", c: "Verbos", ex_ch: "后来就慢慢熟悉了", ex_py: "Hòulái jiù mànmàn shúxi le", ex_pt: "Depois fomos nos familiarizando aos poucos." },
+            { w: "适合", p: "shìhé", t: "adequar-se / servir", c: "Verbos", ex_ch: "看来你真的找到适合你的人了", ex_py: "Kànlái nǐ zhēn de zhǎodào shìhé nǐ de rén le", ex_pt: "Parece que você realmente encontrou a pessoa certa para você." },
+            { w: "生活", p: "shēnghuó", t: "viver (verbo)", c: "Verbos", ex_ch: "他们生活得很好。", ex_py: "Tāmen shēnghuó de hěn hǎo.", ex_pt: "Eles vivem muito bem." },
+            { w: "够", p: "gòu", t: "ser suficiente", c: "Verbos", ex_ch: "这些钱够不够？", ex_py: "Zhèxiē qián gòu bu gòu?", ex_pt: "Esse dinheiro é suficiente?" },
+            { w: "接受", p: "jiēshòu", t: "aceitar", c: "Verbos", ex_ch: "我不能接受这个礼物。", ex_py: "Wǒ bù néng jiēshòu zhège lǐwù.", ex_pt: "Eu não posso aceitar este presente." },
+            { w: "羡慕", p: "xiànmù", t: "invejar / admirar", c: "Verbos", ex_ch: "真羡慕你！", ex_py: "Zhēn xiànmù nǐ!", ex_pt: "Realmente te invejo!" },
+            { w: "感动", p: "gǎndòng", t: "emocionar / comover", c: "Verbos", ex_ch: "这个故事让我很感动。", ex_py: "Zhège gùshi ràng wǒ hěn gǎndòng.", ex_pt: "Esta história me emocionou muito." },
+            { w: "吸引", p: "xīyǐn", t: "atrair", c: "Verbos", ex_ch: "这部电影吸引了很多人。", ex_py: "Zhè bù diànyǐng xīyǐn le hěn duō rén.", ex_pt: "Este filme atraiu muitas pessoas." },
+            { w: "听说", p: "tīngshuō", t: "ouvir dizer", c: "Verbos", ex_ch: "听说他去北京了。", ex_py: "Tīngshuō tā qù Běijīng le.", ex_pt: "Ouvi dizer que ele foi para Pequim." },
+            { w: "学习", p: "xuéxí", t: "estudar / aprendizado", c: "Verbos", ex_ch: "学习上没什么问题", ex_py: "Xuéxí shàng méi shénme wèntí", ex_pt: "Em termos de estudos não há problemas." },
+            { w: "认识", p: "rènshi", t: "conhecer", c: "Verbos", ex_ch: "那你们俩是怎么认识的？", ex_py: "Nà nǐmen liǎ shì zěnme rènshi de?", ex_pt: "Então, como vocês dois se conheceram?" },
+            { w: "踢", p: "tī", t: "chutar / jogar", c: "Verbos", ex_ch: "下午我们去踢足球吧。", ex_py: "Xiàwǔ wǒmen qù tī zúqiú ba.", ex_pt: "Vamos jogar futebol à tarde." },
+            { w: "喜欢", p: "xǐhuan", t: "gostar", c: "Verbos", ex_ch: "我喜欢看书。", ex_py: "Wǒ xǐhuan kàn shū.", ex_pt: "Eu gosto de ler livros." },
+            { w: "结婚", p: "jiéhūn", t: "casar-se", c: "Verbos", ex_ch: "结婚快十年了", ex_py: "Jiéhūn kuài shí nián le", ex_pt: "Casados há quase dez anos." },
+            { w: "打球", p: "dǎqiú", t: "jogar bola", c: "Verbos", ex_ch: "他周末喜欢去打球。", ex_py: "Tā zhōumò xǐhuan qù dǎqiú.", ex_pt: "Ele gosta de jogar bola no fim de semana." },
+            { w: "唱歌", p: "chànggē", t: "cantar", c: "Verbos", ex_ch: "她唱歌很好听。", ex_py: "Tā chànggē hěn hǎotīng.", ex_pt: "Ela canta muito bem." },
+            { w: "做菜", p: "zuòcài", t: "cozinhar", c: "Verbos", ex_ch: "我妈妈做菜很好吃。", ex_py: "Wǒ māma zuòcài hěn hǎochī.", ex_pt: "Minha mãe cozinha muito bem." },
+            { w: "找到", p: "zhǎodào", t: "encontrar", c: "Verbos", ex_ch: "我的手机找到了。", ex_py: "Wǒ de shǒujī zhǎodào le.", ex_pt: "Eu encontrei o meu celular." },
+            { w: "觉得", p: "juéde", t: "achar / sentir", c: "Verbos", ex_ch: "我觉得汉语不难。", ex_py: "Wǒ juéde Hànyǔ bù nán.", ex_pt: "Eu acho que chinês não é difícil." },
+            { w: "解决", p: "jiějué", t: "resolver", c: "Verbos", ex_ch: "我们要快点解决这个问题。", ex_py: "Wǒmen yào kuàidiǎn jiějué zhège wèntí.", ex_pt: "Precisamos resolver esse problema rápido." },
+            { w: "参加", p: "cānjiā", t: "participar", c: "Verbos", ex_ch: "你想参加比赛吗？", ex_py: "Nǐ xiǎng cānjiā bǐsài ma?", ex_pt: "Você quer participar da competição?" },
+            { w: "游泳", p: "yóuyǒng", t: "nadar", c: "Verbos", ex_ch: "他每天都去游泳。", ex_py: "Tā měitiān dōu qù yóuyǒng.", ex_pt: "Ele vai nadar todos os dias." },
+            { w: "感到", p: "gǎndào", t: "sentir-se", c: "Verbos", ex_ch: "我感到很累。", ex_py: "Wǒ gǎndào hěn lèi.", ex_pt: "Eu me sinto muito cansado." },
+            { w: "感冒", p: "gǎnmào", t: "resfriar-se", c: "Verbos", ex_ch: "我不小心感冒了。", ex_py: "Wǒ bù xiǎoxīn gǎnmào le.", ex_pt: "Eu peguei um resfriado sem querer." },
+            { w: "了解", p: "liǎojiě", t: "compreender / entender", c: "Verbos", ex_ch: "我很了解他。", ex_py: "Wǒ hěn liǎojiě tā.", ex_pt: "Eu o conheço/entendo muito bem." },
+            { w: "发现", p: "fāxiàn", t: "descobrir", c: "Verbos", ex_ch: "我发现了一个秘密。", ex_py: "Wǒ fāxiàn le yí ge mìmì.", ex_pt: "Eu descobri um segredo." },
+            { w: "改变", p: "gǎibiàn", t: "mudar", c: "Verbos", ex_ch: "不能改变过去，可以改变未来。", ex_py: "Bù néng gǎibiàn guòqù, kěyǐ gǎibiàn wèilái.", ex_pt: "Não se pode mudar o passado, mas pode-se mudar o futuro." },
+            { w: "讲", p: "jiǎng", t: "contar / falar", c: "Verbos", ex_ch: "请给我讲一个故事。", ex_py: "Qǐng gěi wǒ jiǎng yí ge gùshi.", ex_pt: "Por favor, me conte uma história." },
+            { w: "逛", p: "guàng", t: "passear / perambular", c: "Verbos", ex_ch: "我们去逛超市吧。", ex_py: "Wǒmen qù guàng chāoshì ba.", ex_pt: "Vamos passear no supermercado." },
+            { w: "飞", p: "fēi", t: "voar", c: "Verbos", ex_ch: "鸟在天上飞。", ex_py: "Niǎo zài tiānshàng fēi.", ex_pt: "O pássaro voa no céu." },
+            { w: "工作", p: "gōngzuò", t: "trabalhar", c: "Verbos", ex_ch: "他在哪儿工作？", ex_py: "Tā zài nǎr gōngzuò?", ex_pt: "Onde ele trabalha?" },
+            { w: "旅游", p: "lǚyóu", t: "viajar a passeio", c: "Verbos", ex_ch: "下个月我们去旅游。", ex_py: "Xià ge yuè wǒmen qù lǚyóu.", ex_pt: "Mês que vem nós vamos viajar." },
+            { w: "迟到", p: "chídào", t: "atrasar-se", c: "Verbos", ex_ch: "别迟到啊！", ex_py: "Bié chídào a!", ex_pt: "Não se atrase!" },
+            { w: "放心", p: "fàngxīn", t: "ficar tranquilo", c: "Verbos", ex_ch: "我不放心你一个人去", ex_py: "Wǒ bù fàngxīn nǐ yí ge rén qù", ex_pt: "Não fico tranquilo com você indo sozinho." },
+            { w: "想起", p: "xiǎngqǐ", t: "lembrar-se", c: "Verbos", ex_ch: "想起过去那段快乐的日子", ex_py: "Xiǎngqǐ guòqù nà duàn kuàilè de rìzi", ex_pt: "Lembrar daqueles dias felizes do passado." },
+            { w: "借", p: "jiè", t: "emprestar / pedir", c: "Verbos", ex_ch: "我可以借你的笔吗？", ex_py: "Wǒ kěyǐ jiè nǐ de bǐ ma?", ex_pt: "Posso pegar sua caneta emprestada?" },
+            { w: "卖光", p: "màiguāng", t: "esgotar / vender tudo", c: "Verbos", ex_ch: "票已经卖光了。", ex_py: "Piào yǐjīng màiguāng le.", ex_pt: "Os ingressos já estão esgotados." },
+            { w: "复习", p: "fùxí", t: "revisar", c: "Verbos", ex_ch: "考试前要多复习。", ex_py: "Kǎoshì qián yào duō fùxí.", ex_pt: "Antes da prova, deve-se revisar muito." },
+            { w: "丰富", p: "fēngfù", t: "enriquecer", c: "Verbos", ex_ch: "丰富我们的生活", ex_py: "Fēngfù wǒmen de shēnghuó", ex_pt: "Enriquecer nossa vida." },
+            { w: "交流", p: "jiāoliú", t: "comunicar-se / trocar ideias", c: "Verbos", ex_ch: "我们需要多交流。", ex_py: "Wǒmen xūyào duō jiāoliú.", ex_pt: "Nós precisamos nos comunicar mais." },
+            { w: "理解", p: "lǐjiě", t: "entender / compreender", c: "Verbos", ex_ch: "我理解你的意思。", ex_py: "Wǒ lǐjiě nǐ de yìsi.", ex_pt: "Eu entendo o seu sentido." },
+            { w: "陪", p: "péi", t: "acompanhar", c: "Verbos", ex_ch: "陪在你的身边", ex_py: "Péi zài nǐ de shēnbiān", ex_pt: "Acompanhar você ou estar ao seu lado." },
+            { w: "锻炼", p: "duànliàn", t: "exercitar-se", c: "Verbos", ex_ch: "早上去锻炼身体。", ex_py: "Zǎoshang qù duànliàn shēntǐ.", ex_pt: "Ir exercitar o corpo de manhã." },
+            { w: "照顾", p: "zhàogù", t: "cuidar", c: "Verbos", ex_ch: "请照顾好自己。", ex_py: "Qǐng zhàogù hǎo zìjǐ.", ex_pt: "Por favor, cuide bem de si mesmo." },
+            { w: "靠", p: "kào", t: "depender / apoiar-se", c: "Verbos", ex_ch: "不能总靠别人。", ex_py: "Bù néng zǒng kào biérén.", ex_pt: "Não se pode sempre depender dos outros." },
+            { w: "分享", p: "fēnxiǎng", t: "compartilhar", c: "Verbos", ex_ch: "分享你的快乐。", ex_py: "Fēnxiǎng nǐ de kuàilè.", ex_pt: "Compartilhe a sua felicidade." },
+            { w: "毕业", p: "bìyè", t: "formar-se / graduar-se", c: "Verbos", ex_ch: "毕业都快十年了", ex_py: "Bìyè dōu kuài shí nián le", ex_pt: "Já faz quase dez anos que nos formamos." },
+            { w: "适应", p: "shìyìng", t: "adaptar-se", c: "Verbos", ex_ch: "后来就慢慢适应了", ex_py: "Hòulái jiù mànmàn shìyìng le", ex_pt: "Depois fui me adaptando aos poucos." },
+            { w: "习惯", p: "xíguàn", t: "acostumar-se", c: "Verbos", ex_ch: "我已经习惯了这里的生活。", ex_py: "Wǒ yǐjīng xíguàn le zhèlǐ de shēnghuó.", ex_pt: "Eu já me acostumei com a vida aqui." },
+            { w: "交", p: "jiāo", t: "fazer (amigos) / entregar", c: "Verbos", ex_ch: "很难跟人交朋友。", ex_py: "Hěn nán gēn rén jiāo péngyou.", ex_pt: "É difícil fazer amigos." },
+            { w: "发", p: "fā", t: "enviar", c: "Verbos", ex_ch: "发一封电子邮件。", ex_py: "Fā yì fēng diànzǐ yóujiàn.", ex_pt: "Enviar um e-mail." },
+            { w: "介绍", p: "jièshào", t: "apresentar", c: "Verbos", ex_ch: "介绍我们认识认识", ex_py: "Jièshào wǒmen rènshi rènshi", ex_pt: "Apresente-nos um ao outro." },
+            { w: "联系", p: "liánxì", t: "entrar em contato", c: "Verbos", ex_ch: "有什么事情跟我联系", ex_py: "Yǒu shénme shìqing gēn wǒ liánxì", ex_pt: "Se houver qualquer coisa, entre em contato comigo." },
+            { w: "遇到", p: "yùdào", t: "encontrar / deparar-se", c: "Verbos", ex_ch: "我昨天遇到了他。", ex_py: "Wǒ zuótiān yùdào le tā.", ex_pt: "Eu me deparei com ele ontem." },
+            { w: "生气", p: "shēngqì", t: "irritar-se / zangar-se", c: "Verbos", ex_ch: "他很生气。", ex_py: "Tā hěn shēngqì.", ex_pt: "Ele está muito zangado." },
+            { w: "帮助", p: "bāngzhù", t: "ajudar", c: "Verbos", ex_ch: "及时给你帮助", ex_py: "Jíshí gěi nǐ bāngzhù", ex_pt: "Te dar ajuda prontamente." },
+
+            // --- GRAMÁTICA, ADVÉRBIOS, CONJUNÇÕES E EXPRESSÕES ---
+            { w: "不仅", p: "bùjǐn", t: "não apenas", c: "Gramática", ex_ch: "他不仅足球踢得好，性格也不错", ex_py: "Tā bùjǐn zúqiú tī de hǎo, xìnggé yě búcuò", ex_pt: "Ele não apenas joga futebol bem, como também tem uma boa personalidade." },
+            { w: "不仅……也", p: "bùjǐn... yě...", t: "não apenas... mas também...", c: "Gramática", ex_ch: "他不仅足球踢得好，性格也不错", ex_py: "Tā bùjǐn zúqiú tī de hǎo, xìnggé yě búcuò", ex_pt: "Indica que além do que foi dito na primeira oração, há uma informação adicional." },
+            { w: "从来", p: "cónglái", t: "sempre / nunca", c: "Gramática", ex_ch: "我从来没这么快乐过", ex_py: "Wǒ cónglái méi zhème kuàilè guò", ex_pt: "Eu nunca fui tão feliz assim. (Indica constância do passado ao presente)" },
+            { w: "最好", p: "zuìhǎo", t: "seria melhor / idealmente", c: "Gramática", ex_ch: "最好能有共同的兴趣和爱好", ex_py: "Zuìhǎo néng yǒu gòngtóng de xìngqù hé àihào", ex_pt: "O ideal é ter interesses e hobbies em comum." },
+            { w: "刚", p: "gāng", t: "acabado de / há pouco", c: "Gramática", ex_ch: "我刚下课", ex_py: "Wǒ gāng xiàkè", ex_pt: "Acabei de sair da aula." },
+            { w: "刚才", p: "gāngcái", t: "agora há pouco", c: "Gramática", ex_ch: "刚才你去哪儿了？", ex_py: "Gāngcái nǐ qù nǎr le?", ex_pt: "Onde você foi agora há pouco?" },
+            { w: "即使", p: "jíshǐ", t: "mesmo que", c: "Gramática", ex_ch: "他即使星期天也在公司加班", ex_py: "Tā jíshǐ xīngqītiān yě zài gōngsī jiābān", ex_pt: "Mesmo no domingo ele faz hora extra na empresa." },
+            { w: "即使……也", p: "jíshǐ... yě...", t: "mesmo que... ainda sim...", c: "Gramática", ex_ch: "即使加班到零点", ex_py: "Jíshǐ jiābān dào língdiǎn", ex_pt: "Conjunção para introduzir condição hipotética. O resultado não muda." },
+            { w: "上", p: "shàng", t: "a respeito / em relação a", c: "Gramática", ex_ch: "在饮食上有什么不同？", ex_py: "Zài yǐnshí shàng yǒu shénme bùtóng?", ex_pt: "Quais as diferenças em termos de culinária? (Limita o escopo de um assunto)" },
+            { w: "也", p: "yě", t: "também", c: "Gramática", ex_ch: "我也喜欢喝茶。", ex_py: "Wǒ yě xǐhuan hē chá.", ex_pt: "Eu também gosto de beber chá." },
+            { w: "还", p: "hái", t: "ainda / também", c: "Gramática", ex_ch: "他还没来。", ex_py: "Tā hái méi lái.", ex_pt: "Ele ainda não chegou." },
+            { w: "而且", p: "érqiě", t: "além disso / mas também", c: "Gramática", ex_ch: "她不仅漂亮，而且聪明。", ex_py: "Tā bùjǐn piàoliang, érqiě cōngming.", ex_pt: "Ela não é apenas bonita, mas também inteligente." },
+            { w: "自然", p: "zìrán", t: "naturalmente / certamente", c: "Gramática", ex_ch: "这种事情自然会发生。", ex_py: "Zhè zhǒng shìqing zìrán huì fāshēng.", ex_pt: "Esse tipo de coisa naturalmente vai acontecer." },
+            { w: "互相", p: "hùxiāng", t: "mutuamente", c: "Gramática", ex_ch: "互相了解", ex_py: "Hùxiāng liǎojiě", ex_pt: "Conhecer-se mutuamente." },
+            { w: "虽然", p: "suīrán", t: "embora", c: "Gramática", ex_ch: "虽然下雨了，但他还是去了。", ex_py: "Suīrán xiàyǔ le, dàn tā háishi qù le.", ex_pt: "Embora estivesse chovendo, ele ainda assim foi." },
+            { w: "但是", p: "dànshì", t: "mas", c: "Gramática", ex_ch: "我想买，但是没有钱。", ex_py: "Wǒ xiǎng mǎi, dànshì méiyǒu qián.", ex_pt: "Eu quero comprar, mas não tenho dinheiro." },
+            { w: "其实", p: "qíshí", t: "na verdade", c: "Gramática", ex_ch: "其实我早就知道了。", ex_py: "Qíshí wǒ zǎo jiù zhīdào le.", ex_pt: "Na verdade, eu já sabia faz tempo." },
+            { w: "慢慢", p: "mànmàn", t: "vagarosamente / aos poucos", c: "Gramática", ex_ch: "请慢慢吃。", ex_py: "Qǐng mànmàn chī.", ex_pt: "Por favor, coma devagar." },
+            { w: "最近", p: "zuìjìn", t: "recentemente", c: "Gramática", ex_ch: "你最近好吗？", ex_py: "Nǐ zuìjìn hǎo ma?", ex_pt: "Você tem estado bem recentemente?" },
+            { w: "平时", p: "píngshí", t: "normalmente / geralmente", c: "Gramática", ex_ch: "他平时很忙。", ex_py: "Tā píngshí hěn máng.", ex_pt: "Ele normalmente é muito ocupado." },
+            { w: "常常", p: "chángcháng", t: "frequentemente", c: "Gramática", ex_ch: "我常常去图书馆。", ex_py: "Wǒ chángcháng qù túshūguǎn.", ex_pt: "Eu frequentemente vou à biblioteca." },
+            { w: "有时候", p: "yǒushíhou", t: "às vezes", c: "Gramática", ex_ch: "有时候我觉得很累。", ex_py: "Yǒushíhou wǒ juéde hěn lèi.", ex_pt: "Às vezes eu me sinto muito cansado." },
+            { w: "差不多", p: "chàbuduō", t: "quase / aproximadamente", c: "Gramática", ex_ch: "差不多跟我一样高", ex_py: "Chàbuduō gēn wǒ yíyàng gāo", ex_pt: "Quase da mesma altura que eu." },
+            { w: "专门", p: "zhuānmén", t: "especialmente / especificamente", c: "Gramática", ex_ch: "我是专门来找你的。", ex_py: "Wǒ shì zhuānmén lái zhǎo nǐ de.", ex_pt: "Eu vim especificamente procurar por você." },
+            { w: "几乎", p: "jīhū", t: "quase / praticamente", c: "Gramática", ex_ch: "我几乎忘了告诉你", ex_py: "Wǒ jīhū wàngle gàosù nǐ", ex_pt: "Eu quase esqueci de te contar." },
+            { w: "尽管", p: "jǐnguǎn", t: "embora / apesar de", c: "Gramática", ex_ch: "尽管不贵，但却让我非常感动", ex_py: "Jǐnguǎn bú guì, dàn què ràng wǒ fēicháng gǎndòng", ex_pt: "Embora não seja caro, me deixou muito emocionado." },
+            { w: "可是", p: "kěshì", t: "contudo / mas", c: "Gramática", ex_ch: "他很聪明，可是不努力。", ex_py: "Tā hěn cōngming, kěshì bù nǔlì.", ex_pt: "Ele é muito inteligente, contudo não se esforça." },
+            { w: "却", p: "què", t: "mas / entretanto", c: "Gramática", ex_ch: "虽然累，却很开心。", ex_py: "Suīrán lèi, què hěn kāixīn.", ex_pt: "Embora cansado, mas (está) muito feliz." },
+            { w: "还是", p: "háishi", t: "ainda / ainda assim", c: "Gramática", ex_ch: "你还是去看看吧。", ex_py: "Nǐ háishi qù kànkàn ba.", ex_pt: "É melhor (ainda assim) você ir dar uma olhada." },
+            { w: "经常", p: "jīngcháng", t: "frequentemente", c: "Gramática", ex_ch: "我们经常一起吃饭。", ex_py: "Wǒmen jīngcháng yìqǐ chīfàn.", ex_pt: "Nós frequentemente comemos juntos." },
+            { w: "重新", p: "chóngxīn", t: "de novo / novamente", c: "Gramática", ex_ch: "我们需要重新开始。", ex_py: "Wǒmen xūyào chóngxīn kāishǐ.", ex_pt: "Nós precisamos começar de novo." },
+            { w: "及时", p: "jíshí", t: "prontamente / a tempo", c: "Gramática", ex_ch: "请及时完成任务。", ex_py: "Qǐng jíshí wánchéng rènwù.", ex_pt: "Por favor conclua a tarefa a tempo." },
+            { w: "而", p: "ér", t: "e / mas", c: "Gramática", ex_ch: "他喜欢吃肉，而我喜欢吃菜。", ex_py: "Tā xǐhuan chī ròu, ér wǒ xǐhuan chī cài.", ex_pt: "Ele gosta de comer carne, mas eu gosto de comer vegetais." },
+            { w: "果然", p: "guǒrán", t: "de fato / como esperado", c: "Gramática", ex_ch: "果然下雨了。", ex_py: "Guǒrán xiàyǔ le.", ex_pt: "De fato, choveu (como esperado)." },
+            { w: "正好", p: "zhènghǎo", t: "exatamente / coincidência", c: "Gramática", ex_ch: "正好二十块", ex_py: "Zhènghǎo èrshí kuài", ex_pt: "Exatamente vinte yuans." },
+            { w: "愿意", p: "yuànyì", t: "estar disposto a", c: "Gramática", ex_ch: "你愿意帮我吗？", ex_py: "Nǐ yuànyì bāng wǒ ma?", ex_pt: "Você está disposto a me ajudar?" },
+            { w: "开玩笑", p: "kāi wánxiào", t: "estar brincando / fazer piada", c: "Gramática", ex_ch: "你是在开玩笑吧？", ex_py: "Nǐ shì zài kāi wánxiào ba?", ex_pt: "Você está brincando, não está?" },
+            { w: "加班", p: "jiā bān", t: "fazer hora extra", c: "Gramática", ex_ch: "他每天都要加班。", ex_py: "Tā měitiān dōu yào jiābān.", ex_pt: "Ele tem que fazer hora extra todos os dias." },
+            { w: "感兴趣", p: "gǎn xìngqù", t: "interessar-se por", c: "Gramática", ex_ch: "我对中国文化感兴趣", ex_py: "Wǒ duì Zhōngguó wénhuà gǎn xìngqù", ex_pt: "Eu me interesso pela cultura chinesa." },
+            { w: "说不完的话", p: "shuō bù wán de huà", t: "conversas intermináveis", c: "Gramática", ex_ch: "在一起有说不完的话", ex_py: "Zài yìqǐ yǒu shuō bù wán de huà", ex_pt: "Temos conversas intermináveis quando estamos juntos." },
+            { w: "红过脸", p: "hóngguo liǎn", t: "brigar / discutir feio", c: "Gramática", ex_ch: "没因为什么事红过脸", ex_py: "Méi yīnwèi shénme shì hóngguo liǎn", ex_pt: "Nunca discutiram feio por motivo nenhum." },
+            { w: "慢慢变老", p: "mànmàn biàn lǎo", t: "envelhecer lentamente", c: "Gramática", ex_ch: "我想和你一起慢慢变老。", ex_py: "Wǒ xiǎng hé nǐ yìqǐ mànmàn biàn lǎo.", ex_pt: "Eu quero envelhecer lentamente junto com você." },
+            { w: "没问题", p: "méi wèntí", t: "sem problemas", c: "Gramática", ex_ch: "这个工作没问题。", ex_py: "Zhège gōngzuò méi wèntí.", ex_pt: "Este trabalho é sem problemas." },
+            { w: "交朋友", p: "jiāo péngyou", t: "fazer amigos", c: "Gramática", ex_ch: "很难跟人交朋友", ex_py: "Hěn nán gēn rén jiāo péngyou", ex_pt: "Difícil de fazer amigos." },
+            { w: "逛街", p: "guàng jiē", t: "passear nas ruas / fazer compras", c: "Gramática", ex_ch: "我们周末去逛街。", ex_py: "Wǒmen zhōumò qù guàng jiē.", ex_pt: "Nós vamos passear/fazer compras no fim de semana." },
+            { w: "踢足球", p: "tī zúqiú", t: "jogar futebol", c: "Gramática", ex_ch: "他正在外面踢足球。", ex_py: "Tā zhèngzài wàimiàn tī zúqiú.", ex_pt: "Ele está lá fora jogando futebol." },
+            { w: "打电话", p: "dǎ diànhuà", t: "fazer uma ligação", c: "Gramática", ex_ch: "我正在打电话。", ex_py: "Wǒ zhèngzài dǎ diànhuà.", ex_pt: "Eu estou fazendo uma ligação." },
+            { w: "发短信", p: "fā duǎnxìn", t: "enviar SMS", c: "Gramática", ex_ch: "别忘了给我发短信。", ex_py: "Bié wàng le gěi wǒ fā duǎnxìn.", ex_pt: "Não se esqueça de me mandar um SMS." },
+            { w: "同学聚会", p: "tóngxué jùhuì", t: "reencontro de colegas", c: "Gramática", ex_ch: "明晚有个同学聚会。", ex_py: "Míngwǎn yǒu ge tóngxué jùhuì.", ex_pt: "Amanhã à noite tem um reencontro de colegas." },
+            { w: "想办法", p: "xiǎng bànfǎ", t: "buscar uma solução", c: "Gramática", ex_ch: "大家一起想办法解决。", ex_py: "Dàjiā yìqǐ xiǎng bànfǎ jiějué.", ex_pt: "Todos juntos buscando uma solução." },
+            { w: "站出来", p: "zhàn chūlái", t: "apresentar-se / dar um passo à frente", c: "Gramática", ex_ch: "真正的朋友会站出来", ex_py: "Zhēnzhèng de péngyou huì zhàn chūlái", ex_pt: "Um amigo verdadeiro vai se manifestar/ajudar." },
+            { w: "有福同享，有难同当", p: "yǒu fú tóng xiǎng, yǒu nàn tóng dāng", t: "compartilhar alegrias e sofrimentos", c: "Gramática", ex_ch: "好兄弟应该有福同享，有难同当。", ex_py: "Hǎo xiōngdì yīnggāi yǒu fú tóng xiǎng, yǒu nàn tóng dāng.", ex_pt: "Bons irmãos devem compartilhar alegrias e sofrimentos." },
+            { w: "在家靠父母，出门靠朋友", p: "zài jiā kào fùmǔ, chū mén kào péngyou", t: "em casa dependemos dos pais, fora dos amigos", c: "Gramática", ex_ch: "俗话说，在家靠父母，出门靠朋友。", ex_py: "Súhuà shuō, zài jiā kào fùmǔ, chū mén kào péngyou.", ex_pt: "Como diz o ditado, em casa dependemos dos pais, ao sair de casa dependemos dos amigos." }
+        ];
+
+        // ==========================================
+        // VARIÁVEIS E INICIALIZAÇÃO
+        // ==========================================
+        let currentWordIndex = 0;
+        let activeCharIndex = 0;
+        let hanziWriter = null;
+        let isQuizzing = false;
+        let isDesktopSidebarOpen = true; 
+
+        function init() {
+            lucide.createIcons();
+            renderVocabularyList();
+            
+            // Inicia com a primeira palavra se disponível
+            if(database.length > 0) {
+                selectWord(0, true); 
+            }
+
+            // Pesquisa
+            document.getElementById('searchInput').addEventListener('input', (e) => {
+                const term = e.target.value.toLowerCase();
+                renderVocabularyList(term);
+            });
+        }
+
+        // ==========================================
+        // ÁUDIO (Web Speech API)
+        // ==========================================
+        function playAudioText(elementId) {
+            const textToSpeak = document.getElementById(elementId).innerText;
+            if (!textToSpeak) return;
+
+            if ('speechSynthesis' in window) {
+                // Cancela qualquer fala anterior para não sobrepor
+                window.speechSynthesis.cancel();
+                
+                const utterance = new SpeechSynthesisUtterance(textToSpeak);
+                utterance.lang = 'zh-CN'; // Define idioma chinês
+                utterance.rate = 0.9;     // Velocidade levemente reduzida para estudo
+                
+                window.speechSynthesis.speak(utterance);
+            } else {
+                alert("Desculpe, seu navegador não suporta a função de áudio.");
+            }
+        }
+
+        // ==========================================
+        // UI & LAYOUT RESPONSIVO (SIDEBARS)
+        // ==========================================
+        function toggleMobileSidebar() {
+            const sidebar = document.getElementById('sidebar');
+            const overlay = document.getElementById('mobile-overlay');
+            
+            if (sidebar.classList.contains('-translate-x-full')) {
+                sidebar.classList.remove('-translate-x-full');
+                overlay.classList.remove('opacity-0', 'pointer-events-none');
+            } else {
+                sidebar.classList.add('-translate-x-full');
+                overlay.classList.add('opacity-0', 'pointer-events-none');
+            }
+        }
+
+        function toggleDesktopSidebar() {
+            const sidebar = document.getElementById('sidebar');
+            const btnReopen = document.getElementById('btn-reopen-desktop');
+            
+            if (isDesktopSidebarOpen) {
+                sidebar.classList.add('desktop-closed');
+                btnReopen.classList.remove('hidden');
+            } else {
+                sidebar.classList.remove('desktop-closed');
+                btnReopen.classList.add('hidden');
+            }
+            isDesktopSidebarOpen = !isDesktopSidebarOpen;
+        }
+
+        // ==========================================
+        // RENDERIZAÇÃO DA SIDEBAR (LISTA DE VOCAB)
+        // ==========================================
+        function renderVocabularyList(filter = "") {
+            const container = document.getElementById('vocabListContainer');
+            container.innerHTML = '';
+
+            const grouped = {};
+            database.forEach((item, index) => {
+                if (filter && 
+                    !item.w.includes(filter) && 
+                    !item.p.toLowerCase().includes(filter) && 
+                    !item.t.toLowerCase().includes(filter)) {
+                    return; 
+                }
+
+                if (!grouped[item.c]) grouped[item.c] = [];
+                grouped[item.c].push({ ...item, originalIndex: index });
+            });
+
+            for (const category in grouped) {
+                const header = document.createElement('div');
+                header.className = 'text-[11px] uppercase font-extrabold text-teal-700 mt-4 mb-1.5 ml-2 tracking-wide';
+                header.innerText = category;
+                container.appendChild(header);
+
+                grouped[category].forEach(item => {
+                    const div = document.createElement('div');
+                    div.className = `vocab-item p-3 mb-2 rounded-xl bg-white/60 border border-slate-100 cursor-pointer flex justify-between items-center ${item.originalIndex === currentWordIndex ? 'active' : ''}`;
+                    div.onclick = () => selectWord(item.originalIndex);
+                    
+                    div.innerHTML = `
+                        <div class="overflow-hidden pr-2">
+                            <div class="chinese-text text-base md:text-lg font-bold text-slate-800 truncate">${item.w}</div>
+                            <div class="text-[11px] md:text-xs text-slate-500 truncate">${item.t}</div>
+                        </div>
+                        <div class="text-xs md:text-sm font-semibold text-teal-600 shrink-0">${item.p}</div>
+                    `;
+                    container.appendChild(div);
+                });
+            }
+        }
+
+        // ==========================================
+        // LÓGICA DE SELEÇÃO E HANZI WRITER
+        // ==========================================
+        function selectWord(index, isInit = false) {
+            currentWordIndex = index;
+            const data = database[index];
+            
+            // Fecha menu mobile
+            if (!isInit && window.innerWidth < 768) {
+                const sidebar = document.getElementById('sidebar');
+                if (!sidebar.classList.contains('-translate-x-full')) {
+                    toggleMobileSidebar();
+                }
+            }
+            
+            // Atualizar UI da lista
+            renderVocabularyList(document.getElementById('searchInput').value);
+
+            // Preencher Info Card
+            document.getElementById('word-hanzi').innerText = data.w;
+            document.getElementById('word-pinyin').innerText = data.p;
+            document.getElementById('word-trans').innerText = data.t;
+            document.getElementById('word-category').innerText = data.c;
+
+            // Preencher Exemplo 
+            const exContainer = document.getElementById('example-container');
+            if (data.ex_ch) {
+                exContainer.style.display = 'block';
+                document.getElementById('example-ch').innerText = data.ex_ch;
+                document.getElementById('example-py').innerText = data.ex_py;
+                document.getElementById('example-pt').innerText = data.ex_pt;
+            } else {
+                exContainer.style.display = 'none';
+            }
+
+            // Gerar abas para cada caractere ignorando pontuações das locuções
+            const chars = data.w.replace(/[，、。！？；：（）《》“”‘’…\s]/g, '').split(''); 
+            
+            const tabsContainer = document.getElementById('char-tabs');
+            tabsContainer.innerHTML = '';
+            
+            if(chars.length > 0) {
+                chars.forEach((char, i) => {
+                    const btn = document.createElement('div');
+                    btn.className = `w-10 h-10 md:w-12 md:h-12 flex items-center justify-center rounded-xl cursor-pointer transition text-lg md:text-2xl font-bold chinese-text border-2 ${i === 0 ? 'bg-sky-100 border-sky-500 text-sky-700 shadow-sm' : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100'}`;
+                    btn.innerText = char;
+                    btn.onclick = () => loadCharacter(char, i, chars.length);
+                    tabsContainer.appendChild(btn);
+                });
+                loadCharacter(chars[0], 0, chars.length);
+            }
+        }
+
+        function loadCharacter(character, index, totalChars) {
+            activeCharIndex = index;
+            isQuizzing = false;
+            
+            const fbMsg = document.getElementById('feedback-msg');
+            fbMsg.innerText = 'Clique em "Praticar" para desenhar.';
+            fbMsg.className = "text-slate-400 min-h-[40px] text-sm md:text-base font-bold mt-4 text-center transition-colors flex items-center justify-center w-full";
+
+            const tabs = document.getElementById('char-tabs').children;
+            Array.from(tabs).forEach((t, i) => {
+                if(i === index) {
+                    t.className = 'w-10 h-10 md:w-12 md:h-12 flex items-center justify-center rounded-xl cursor-pointer transition text-lg md:text-2xl font-bold chinese-text border-2 bg-sky-100 border-sky-500 text-sky-700 shadow-sm';
+                } else {
+                    t.className = 'w-10 h-10 md:w-12 md:h-12 flex items-center justify-center rounded-xl cursor-pointer transition text-lg md:text-2xl font-bold chinese-text border-2 bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100';
+                }
+            });
+
+            document.getElementById('character-target').innerHTML = '';
+
+            hanziWriter = HanziWriter.create('character-target', character, {
+                width: 300,
+                height: 300,
+                padding: 15,
+                strokeAnimationSpeed: 1,
+                delayBetweenStrokes: 50,
+                strokeColor: '#0284c7', 
+                radicalColor: '#0d9488', 
+                outlineColor: '#e2e8f0', 
+                drawingColor: '#333333',
+                drawingWidth: 15,
+                showOutline: true
+            });
+        }
+
+        // ==========================================
+        // CONTROLES DO HANZI WRITER
+        // ==========================================
+        function animateCharacter() {
+            if(!hanziWriter) return;
+            isQuizzing = false;
+            
+            const fbMsg = document.getElementById('feedback-msg');
+            fbMsg.innerText = 'Observando animação dos traços...';
+            fbMsg.className = "text-sky-600 min-h-[40px] text-sm md:text-base font-bold mt-4 text-center transition-colors flex items-center justify-center w-full";
+            
+            hanziWriter.cancelQuiz();
+            hanziWriter.animateCharacter();
+        }
+
+        function startQuiz() {
+            if(!hanziWriter) return;
+            isQuizzing = true;
+            
+            const fbMsg = document.getElementById('feedback-msg');
+            fbMsg.innerText = 'Desenhe o 1º traço no quadro!';
+            fbMsg.className = "text-amber-600 min-h-[40px] text-sm md:text-base font-bold mt-4 text-center transition-colors flex items-center justify-center w-full";
+            
+            hanziWriter.quiz({
+                onMistake: function(strokeData) {
+                    fbMsg.innerText = `Traço incorreto ou direção errada. (Erros: ${strokeData.mistakesOnStroke})`;
+                    fbMsg.className = "text-rose-600 min-h-[40px] text-sm md:text-base font-bold mt-4 text-center transition-colors flex items-center justify-center w-full";
+                },
+                onCorrectStroke: function(strokeData) {
+                    fbMsg.innerText = 'Traço correto! Continue...';
+                    fbMsg.className = "text-teal-600 min-h-[40px] text-sm md:text-base font-bold mt-4 text-center transition-colors flex items-center justify-center w-full";
+                },
+                onComplete: function(summaryData) {
+                    fbMsg.innerText = `Excelente! (Total de erros: ${summaryData.totalMistakes})`;
+                    fbMsg.className = "text-emerald-600 min-h-[40px] text-sm md:text-base font-bold mt-4 text-center transition-colors flex items-center justify-center w-full";
+                }
+            });
+        }
+
+        function showOutline() {
+            if(hanziWriter) hanziWriter.showOutline();
+        }
+
+        function hideOutline() {
+            if(hanziWriter) hanziWriter.hideOutline();
+        }
+
+        // Iniciar
+        window.onload = init;
+
+    </script>
+</body>
+</html>
